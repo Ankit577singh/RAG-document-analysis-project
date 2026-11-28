@@ -1,0 +1,14 @@
+# Environment Variables
+.env
+.venv
+venv/
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# Database & Uploads 
+backend/chroma_db/
+chroma_db/
+uploads/
+backend/uploads/
