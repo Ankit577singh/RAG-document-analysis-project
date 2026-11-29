@@ -4,7 +4,7 @@ import os
 
 st.set_page_config(page_title="AI Doc Assistant", layout="wide", page_icon="🤖")
 
-API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
+API_URL = os.getenv("API_URL", "https://rag-document-analysis.onrender.com")
 
 st.markdown("""
 <style>
