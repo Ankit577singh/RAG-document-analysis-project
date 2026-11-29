@@ -160,5 +160,16 @@ class DocumentProcessor:
         prompt = f"Analisis tata bahasa (grammar) dari teks berikut. Tunjukkan salahnya dimana dan berikan versi yang benar:\n\n{text}"
         return self.llm.invoke(prompt).content
 
-# Instance global
-processor = DocumentProcessor()
+# Instance global (dibuat lazy supaya server cepat membuka port saat start)
+_processor = None
+
+
+class _LazyProcessor:
+    def __getattr__(self, name):
+        global _processor
+        if _processor is None:
+            _processor = DocumentProcessor()
+        return getattr(_processor, name)
+
+
+processor = _LazyProcessor()

@@ -3,7 +3,16 @@ from pydantic import BaseModel
 from typing import List, Optional
 import shutil
 import os
-from .rag import processor # Import otak AI kita
+
+
+class _LazyRag:
+    """Import modul AI berat hanya saat pertama dipakai, supaya port server cepat terbuka."""
+    def __getattr__(self, name):
+        from .rag import processor as real
+        return getattr(real, name)
+
+
+processor = _LazyRag()
 
 app = FastAPI(title="AI Doc Assistant")
 
