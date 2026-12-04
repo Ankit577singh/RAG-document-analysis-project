@@ -39,9 +39,9 @@ class DocumentProcessor:
             try:
                 # Paksa hapus folder database
                 shutil.rmtree(CHROMA_PATH)
-                print("🧹 Memori lama berhasil dibersihkan.")
+                print("Memori lama berhasil dibersihkan.")
             except Exception as e:
-                print(f"⚠️ Gagal membersihkan memori lama (abaikan jika pertama kali): {e}")
+                print(f"Gagal membersihkan memori lama (abaikan jika pertama kali): {e}")
                 
         # Reset variable vector_store di memory
         self.vector_store = None
@@ -56,9 +56,9 @@ class DocumentProcessor:
             
         docs = loader.load()
         
-        print(f"📄 Total Halaman: {len(docs)}")
+        print(f"Total Halaman: {len(docs)}")
         if len(docs) > 0:
-            print("🔍 Intip Halaman 1 (Cover):")
+            print("Intip Halaman 1 (Cover):")
             print(docs[0].page_content[:500])
 
         text_splitter = RecursiveCharacterTextSplitter(
@@ -131,7 +131,7 @@ class DocumentProcessor:
             
             # Pakai LLM untuk mikir sebentar
             rephrased = self.llm.invoke(prompt_rephrase).content
-            print(f"🔄 Rephrasing: '{query}' -> '{rephrased}'") # Cek di terminal
+            print(f"Rephrasing: '{query}' -> '{rephrased}'") # Cek di terminal
             final_query = rephrased
 
         # 2. Cari Jawaban pakai Query yang sudah diperbaiki
