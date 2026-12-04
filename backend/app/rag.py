@@ -17,12 +17,12 @@ CHROMA_PATH = os.path.join(CURRENT_DIR, "..", "chroma_db")
 class DocumentProcessor:
     def __init__(self):
         if not os.getenv("GOOGLE_API_KEY"):
-            raise ValueError("GOOGLE_API_KEY tidak ditemukan. Cek file .env")
-            
-        print("Loading Local Embedding Model... (Download sekali di awal)")
+            raise ValueError("GOOGLE_API_KEY not found. Check your .env file")
+
+        print("Loading Local Embedding Model... (downloaded only once, on first run)")
         self.embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-        
-        # Menggunakan gemini-pro yang stabil
+
+        # Use the stable Gemini model
         self.llm = ChatGoogleGenerativeAI(
             model="gemini-3.1-flash-lite",
             temperature=0.3,
@@ -33,32 +33,32 @@ class DocumentProcessor:
         self.vector_store = None
 
     def process_document(self, file_path: str):
-        # --- LANGKAH PEMBERSIHAN ---
-        # Hapus database lama agar AI fokus hanya ke file yang BARU saja
+        # --- CLEANUP STEP ---
+        # Delete the old database so the AI focuses only on the NEW file
         if os.path.exists(CHROMA_PATH):
             try:
-                # Paksa hapus folder database
+                # Force-delete the database folder
                 shutil.rmtree(CHROMA_PATH)
-                print("Memori lama berhasil dibersihkan.")
+                print("Old memory cleared successfully.")
             except Exception as e:
-                print(f"Gagal membersihkan memori lama (abaikan jika pertama kali): {e}")
-                
-        # Reset variable vector_store di memory
+                print(f"Failed to clear old memory (ignore on first run): {e}")
+
+        # Reset the in-memory vector_store variable
         self.vector_store = None
 
-        # Gunakan PDFPlumberLoader agar spasi font tidak berantakan
+        # Use PDFPlumberLoader so font spacing doesn't get messed up
         if file_path.endswith(".pdf"):
             loader = PDFPlumberLoader(file_path)
         elif file_path.endswith(".docx"):
             loader = Docx2txtLoader(file_path)
         else:
-            raise ValueError("Format file tidak didukung")
-            
+            raise ValueError("Unsupported file format")
+
         docs = loader.load()
-        
-        print(f"Total Halaman: {len(docs)}")
+
+        print(f"Total pages: {len(docs)}")
         if len(docs) > 0:
-            print("Intip Halaman 1 (Cover):")
+            print("Peek at page 1 (cover):")
             print(docs[0].page_content[:500])
 
         text_splitter = RecursiveCharacterTextSplitter(
@@ -72,25 +72,25 @@ class DocumentProcessor:
             embedding=self.embeddings,
             persist_directory=CHROMA_PATH
         )
-        return f"Sukses! Memori direset & {len(splits)} potongan teks baru dipelajari."
+        return f"Success! Memory reset & learned {len(splits)} new text chunks."
 
     def get_qa_chain(self):
         if not self.vector_store:
-            # Load database yang sudah ada jika variable kosong
+            # Load the existing database if the variable is empty
             self.vector_store = Chroma(persist_directory=CHROMA_PATH, embedding_function=self.embeddings)
-        
+
         retriever = self.vector_store.as_retriever(search_kwargs={"k": 10})
-        
-        template = """Kamu adalah asisten dokumen yang cerdas.
-        Gunakan potongan konteks berikut untuk menjawab pertanyaan di akhir.
-        Jika kamu tidak tahu jawabannya dari konteks, katakan saja "Maaf, informasi tersebut tidak ditemukan dalam dokumen ini", jangan mencoba mengarang jawaban.
-        
-        Konteks:
+
+        template = """You are a smart document assistant.
+        Use the following pieces of context to answer the question at the end.
+        If you don't know the answer from the context, just say "Sorry, that information was not found in this document", and do not try to make up an answer.
+
+        Context:
         {context}
-        
-        Pertanyaan: {question}
-        
-        Jawaban yang Bermanfaat:"""
+
+        Question: {question}
+
+        Helpful Answer:"""
         
         QA_CHAIN_PROMPT = PromptTemplate.from_template(template)
         
@@ -98,69 +98,67 @@ class DocumentProcessor:
             llm=self.llm,
             chain_type="stuff",
             retriever=retriever,
-            return_source_documents=True # Agar kita bisa kembangkan fitur sitasi nanti
+            return_source_documents=True # So we can build a citation feature later
         )
         return qa_chain
 
-    # ... (kode atas tetap sama) ...
-
-    # Ubah definisi fungsi ini untuk menerima history
+    # Accepts chat history to support follow-up questions
     def ask_question(self, query: str, history: list = []):
-        
-        # 1. CONTEXTUAL REPHRASING (Jika ada history)
+
+        # 1. CONTEXTUAL REPHRASING (if there is history)
         final_query = query
-        
+
         if history:
-            # Format history menjadi teks string
+            # Format the history as a text string
             chat_history_str = ""
-            for chat in history[-4:]: # Ambil 4 chat terakhir saja biar hemat
+            for chat in history[-4:]: # Only take the last 4 messages to save tokens
                 role = "User" if chat['role'] == 'user' else "Assistant"
                 chat_history_str += f"{role}: {chat['content']}\n"
             
-            # Minta LLM memperbaiki pertanyaan (Rephrasing)
+            # Ask the LLM to rephrase the question
             prompt_rephrase = f"""
-            Berdasarkan riwayat percakapan berikut, ubah pertanyaan user menjadi pertanyaan lengkap yang bisa berdiri sendiri.
-            Jangan jawab pertanyaannya, cukup tulis ulang pertanyaannya agar jelas subjeknya.
-            
-            Riwayat:
+            Based on the following conversation history, rewrite the user's question as a complete, standalone question.
+            Do not answer the question, just rewrite it so the subject is clear.
+
+            History:
             {chat_history_str}
-            
-            Pertanyaan User: {query}
-            
-            Pertanyaan Baru (Lengkap):"""
-            
-            # Pakai LLM untuk mikir sebentar
+
+            User Question: {query}
+
+            New Question (Standalone):"""
+
+            # Use the LLM to do the rewriting
             rephrased = self.llm.invoke(prompt_rephrase).content
-            print(f"Rephrasing: '{query}' -> '{rephrased}'") # Cek di terminal
+            print(f"Rephrasing: '{query}' -> '{rephrased}'") # Check in the terminal
             final_query = rephrased
 
-        # 2. Cari Jawaban pakai Query yang sudah diperbaiki
+        # 2. Find the answer using the rephrased query
         chain = self.get_qa_chain()
         response = chain.invoke({"query": final_query})
         
-        # 3. Format Output
+        # 3. Format output
         answer_text = response["result"]
         source_documents = response["source_documents"]
-        list_sumber = []
-        
+        source_list = []
+
         for doc in source_documents:
             page_num = doc.metadata.get("page", 0) + 1
-            file_name = os.path.basename(doc.metadata.get("source", "Dokumen"))
-            list_sumber.append(f"{file_name} (Hal. {page_num})")
-        
-        unique_sources = list(set(list_sumber))
+            file_name = os.path.basename(doc.metadata.get("source", "Document"))
+            source_list.append(f"{file_name} (Page {page_num})")
+
+        unique_sources = list(set(source_list))
         
         return {
             "answer": answer_text,
             "sources": unique_sources,
-            "debug_query": final_query # Dikirim balik biar kita tahu (opsional)
+            "debug_query": final_query # Sent back so we can see it (optional)
         }
 
     def analyze_grammar(self, text: str):
-        prompt = f"Analisis tata bahasa (grammar) dari teks berikut. Tunjukkan salahnya dimana dan berikan versi yang benar:\n\n{text}"
+        prompt = f"Analyze the grammar of the following text. Point out what is wrong and provide the corrected version:\n\n{text}"
         return self.llm.invoke(prompt).content
 
-# Instance global (dibuat lazy supaya server cepat membuka port saat start)
+# Global instance (created lazily so the server opens its port quickly on start)
 _processor = None
 
 

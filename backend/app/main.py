@@ -6,7 +6,7 @@ import os
 
 
 class _LazyRag:
-    """Import modul AI berat hanya saat pertama dipakai, supaya port server cepat terbuka."""
+    """Import the heavy AI module only on first use, so the server port opens quickly."""
     def __getattr__(self, name):
         from .rag import processor as real
         return getattr(real, name)
@@ -16,11 +16,11 @@ processor = _LazyRag()
 
 app = FastAPI(title="AI Doc Assistant")
 
-# Buat folder sementara untuk simpan file upload
+# Create a folder to store uploaded files
 UPLOAD_DIR = "uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-# Model data untuk request
+# Request data models
 class QueryRequest(BaseModel):
     query: str
     history: List[dict] = [] 
@@ -34,17 +34,17 @@ def read_root():
 
 @app.post("/upload")
 async def upload_document(file: UploadFile = File(...)):
-    # Simpan file upload ke folder lokal dulu
+    # Save the uploaded file to the local folder first
     file_location = f"{UPLOAD_DIR}/{file.filename}"
     with open(file_location, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
     
     try:
-        # Kirim ke otak AI untuk diproses
+        # Send to the AI processor
         msg = processor.process_document(file_location)
         return {"status": "success", "message": msg, "filename": file.filename}
     except Exception as e:
-        # Hapus file jika gagal biar bersih
+        # Delete the file on failure to keep things clean
         if os.path.exists(file_location):
             os.remove(file_location)
         raise HTTPException(status_code=500, detail=str(e))
